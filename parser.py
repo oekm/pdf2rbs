@@ -1,19 +1,22 @@
 import os
 import PyPDF2
 import re
+import pandas as pd
+
 #from PyPDF2 import PdfReader
-PATTERNS = {('F', r'(([A-Z]{2})((\.[A-Z]{2}[A-Z0-9]{2})((\.[A-Z]{2}(([1-9][0-9]{2,3})|([0-9]{2}))){1,3}(_[A-Z]{2}[0-9]{2})?)))'),
+PATTERNS = {'F': r'(([A-Z]{2})((\.[A-Z]{2}[A-Z0-9]{2})((\.[A-Z]{2}(([1-9][0-9]{2,3})|([0-9]{2}))){1,3}(_[A-Z]{2}[0-9]{2})?)))',
             #('P', r''),
-            ('D', r'(([A-Za-z0-9\-\.\_]+)-([A-Z]|[A-Z]{2}[0-9]{2})-([A-Z0-9]{3,5})-([VPSFUTDXCL0-9])-([0-9]{4}(?=[._\s]|$))([0-9]{2,3})?(\.[A-Za-z0-9]{2,5})?)')}
+            'D': r'(([A-Za-z0-9\-\.\_]+)-([A-Z]|[A-Z]{2}[0-9]{2})-([A-Z0-9]{3,5})-([VPSFUTDXCL0-9])-([0-9]{4}(?=[._\s]|$))([0-9]{2,3})?(\.[A-Za-z0-9]{2,5})?)'}
 
 class Document:
     '''
     '''
-    def __init__(self, path):
+    def __init__(self,path):
         self.path = path
         self.id = os.path.basename(path)
         self.ext = self.get_ext()
-        self.ref_list = [] 
+        self.ref_list = []
+        self.type = self.get_type() 
     def __str__(self):
         return f'Document(name={self.id},\t ext={self.ext},\t filepath={self.path})' 
     def __eq__(self,other):
@@ -22,6 +25,13 @@ class Document:
         return os.path.splitext(self.path)[1].lower()
     def add_ref(self,ref):
         self.ref_list.append(ref)
+    def get_type(self):
+        id = self.id
+        match = re.match(PATTERNS['D'], id)
+        if match:
+            return match.group(4)
+        else:
+            return None
 
 class Tag:
     '''
@@ -82,7 +92,7 @@ def find_refs(document,filters=PATTERNS):
     full_text = parse_any(document)
     if full_text:
         for string in full_text:
-            for filter in filters:
+            for filter in filters.items():
                 matches = re.findall(filter[1],string)
                 for match in matches:
                     tag = match[0]
@@ -146,12 +156,14 @@ testfile = 'C:/Users/ae62922/HCP/Documents/Granskning/2025-04-17 SFA VE07 HD4/Ri
     #for ref in tag.ref_list:
         #print('\t',ref)
 
-docs, tags = parser(testdir)
-for doc in docs.values():
-    print(doc.id, '(', doc.path, ')')
-    for ref in doc.ref_list:
-        print('\t', ref.tag)
-for tag in tags.values():
-    print(tag.id)
-    for ref in tag.ref_list:
-        print('\t',ref.source)
+docs, tags = parser(testdir2)
+doctable = pd.DataFrame(docs.values())
+doctable
+#for doc in docs.values():
+    #print(doc.id, '(', doc.path, ')')
+    #for ref in doc.ref_list:
+        #print('\t', ref.tag)
+#for tag in tags.values():
+    #print(tag.id)
+    #for ref in tag.ref_list:
+        #print('\t',ref.source)
