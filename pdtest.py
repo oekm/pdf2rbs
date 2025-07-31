@@ -5,61 +5,8 @@ import pandas as pd
 
 #from PyPDF2 import PdfReader
 PATTERNS = {'F': r'(([A-Z]{2})((\.[A-Z]{2}[A-Z0-9]{2})((\.[A-Z]{2}(([1-9][0-9]{2,3})|([0-9]{2}))){1,3}(_[A-Z]{2}[0-9]{2})?)))',
-            #('P', r''),
-            'D': r'(([A-Za-z0-9\-\.\_]+)-([A-Z]|[A-Z]{2}[0-9]{2})-([A-Z0-9]{3,5})-([VPSFUTDXCL0-9])-([0-9]{4}(?=[._\s]|$))([0-9]{2,3})?(\.[A-Za-z0-9]{2,5})?)'}
-
-#class Document:
-    #'''
-    #'''
-    #def __init__(self,path):
-        #self.path = path
-        #self.id = os.path.basename(path)
-        #self.ext = self.get_ext()
-        #self.ref_list = []
-        #self.type = self.get_type() 
-    #def __str__(self):
-        #return f'Document(name={self.id},\t ext={self.ext},\t filepath={self.path})' 
-    #def __eq__(self,other):
-        #return self.path == other.filepath
-    #def get_ext(self):
-        #return os.path.splitext(self.path)[1].lower()
-    #def add_ref(self,ref):
-        #self.ref_list.append(ref)
-    #def get_type(self):
-        #id = self.id
-        #match = re.match(PATTERNS['D'], id)
-        #if match:
-            #return match.group(4)
-        #else:
-            #return None
-
-#class Tag:
-    #'''
-    #'''
-    #def __init__(self, id, type):
-        #self.id = id
-        #self.ref_list = []
-        #self.type = type
-    #def __str__(self):
-        #return f'Tag(id={self.id},\t type={self.type})'
-    #def __eq__(self,other):
-        #return self.id == other.id
-    #def __repr__(self):
-        #return self.__str__()
-    #def add_ref(self, ref):
-        #self.ref_list.append(ref)
-    
-#class Reference:
-    #'''
-    #'''
-    #def __init__(self,tag,context,source,type):
-        #self.tag = tag
-        #self.context = context
-        #self.source = source
-        #self.type = type
-    #def __str__(self):
-        #return f'Reference(tag={self.tag},\t context={self.context},\t source={self.source})'
-
+            'P': r'((H[DESU]{1}\.[A-D][0-9]{2}(\.[0-9]{2}){1,3}))',
+            'D': r'(([A-Za-z0-9\-\.\_]+)-([A-Z]|[A-Z]{1,2}[0-9]{2})-([A-Z0-9]{3,5})-([VPSFUTDXCL0-9])-([0-9]{4}(?=[._\-\s]|$))([0-9]{2,3})?(\.[A-Za-z0-9]{2,5})?)'}
 
 def file_finder(path):
     '''
@@ -102,7 +49,7 @@ def parser(path,filters=PATTERNS):
             references['source'].append(source)
             references['source_type'].append(source_type)
             references['source_ext'].append(source_ext)
-    return pd.DataFrame(references)
+    return references
     
 def find_refs(doc_path,filters):
     '''
@@ -110,8 +57,10 @@ def find_refs(doc_path,filters):
     Output: list of Reference objects
     '''
     ref_list = []
+    print('Scannar '+ doc_path + '...')
     full_text = parse_any(doc_path)
     if full_text:
+        print('- Antal rader: ' + str(len(full_text)))
         for string in full_text:
             for filter in filters.items():
                 matches = re.findall(filter[1],string)
@@ -120,11 +69,13 @@ def find_refs(doc_path,filters):
                     context = string
                     type = filter[0]
                     ref_list.append((tag, context, type))
+    print('- Antal referenser: ' + str(len(ref_list)))
     return ref_list
 
 def get_doc_type(doc_id,pattern=PATTERNS['D']):
-    match = re.match(pattern, doc_id)
+    match = re.search(pattern, doc_id)
     if match:
+        print(match.group(4))
         return match.group(4)
     else:
         return None
@@ -153,46 +104,36 @@ def parse_pdf(file_path):
     Output: string list
     '''
     path = file_path
-    outputArray = []
+    output_array = []
     reader = PyPDF2.PdfReader(path, strict=0)
     for page in reader.pages:
-        outputArray += page.extract_text().splitlines()
-    return outputArray 
+        output_array += page.extract_text().splitlines()
+    return output_array 
         
 
-def parse_xls(path):
+def parse_xls(file_path):
     '''
     Input: xls file path
     Output: string list
     '''
-    pass
+    path = file_path
+    output_array = []
+    temp_df = pd.read_excel(path, sheet_name=None)
+    for sheet_name, df in temp_df.items():
+        output_array += df.astype(str).values.flatten().tolist()
 
 
 
+def tester():
+    testdir = 'C:/Users/ae62922/HCP/Documents/Granskning/2025-04-17 SFA VE07 HD4'
+    testdir2 = 'C:/Users/ae62922/HCP/Documents/Granskning/2025-04-17 SFA VE07 HD4/Förteckningar'
+    testfile = 'C:/Users/ae62922/HCP/Documents/Granskning/2025-04-17 SFA VE07 HD4/Ritning_PDF/AH-V-FBD-8-5765.PDF'
+    testfile2 = r'C:\Users\ae62922\HCP\Documents\Granskning\2025-04-17 SFA VE07 HD4\Ritning_PDF\HE.C31.10.07-V-570-1-0706.PDF'
+    references = parser(testdir)
+    print('Antal referenser: ' + str(len(references['tag'])))
+    table = pd.DataFrame(references)
+    print('Antal rader: ' + str(len(table)))
+    return(table)
 
-
-
-testdir = 'C:/Users/ae62922/HCP/Documents/Granskning/2025-04-17 SFA VE07 HD4'
-testdir2 = 'C:/Users/ae62922/HCP/Documents/Granskning/2025-04-17 SFA VE07 HD4/Scheman'
-testfile = 'C:/Users/ae62922/HCP/Documents/Granskning/2025-04-17 SFA VE07 HD4/Ritning_PDF/AH-V-FBD-8-5765.PDF'
-
-
-#files, tags = parser(testfile)
-#for file in files.values():
-    #print(file)
-    #for ref in file.ref_list:
-        #print('\t',ref)
-#for tag in tags.values():
-    #print(tag)
-    #for ref in tag.ref_list:
-        #print('\t',ref)
-
-print(parser(testdir2))
-#for doc in docs.values():
-    #print(doc.id, '(', doc.path, ')')
-    #for ref in doc.ref_list:
-        #print('\t', ref.tag)
-#for tag in tags.values():
-    #print(tag.id)
-    #for ref in tag.ref_list:
-        #print('\t',ref.source)
+if __name__ == "__main__":
+    print(tester())
