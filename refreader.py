@@ -2,11 +2,20 @@ import os
 import PyPDF2
 import re
 import pandas as pd
+#import xlsxwriter
 
 #from PyPDF2 import PdfReader
 PATTERNS = {'F': r'(([A-Z]{2})((\.[A-Z]{2}[A-Z0-9]{2})((\.[A-Z]{2}(([1-9][0-9]{2,3})|([0-9]{2}))){1,3}(_[A-Z]{2}[0-9]{2})?)))',
             'P': r'((H[DESU]{1}\.[A-D][0-9]{2}(\.[0-9]{2}){1,3}))',
-            'D': r'(([A-Za-z0-9\-\.\_]+)-([A-Z]|[A-Z]{1,2}[0-9]{2})-([A-Z0-9]{3,5})-([VPSFUTDXCL0-9])-([0-9]{4}(?=[._\-\s]|$))([0-9]{2,3})?(\.[A-Za-z0-9]{2,5})?)'}
+            'D': r'(([A-Z]{2}(?:\.[A-Z]{2}[A-Z0-9]{2}(?:\.[A-Z]{2}(?:[1-9][0-9]{2,3})|(?:[0-9]{2}){1,3}(?:_[A-Z]{2}[0-9]{2})?)?)?|(?:H[DESU]{1}(?:\.[A-D][0-9]{2}(?:\.[0-9]{2}){0,3})?))-([A-Z]|[A-Z]{1,2}[0-9]{2})-([A-Z0-9]{3,5})-([VPSFUTDXCL0-9])-([0-9]{4}(?=[._\-\s]|$))([0-9]{2,3})?(\.[A-Za-z0-9]{2,5})?)'
+            #'D': r'((([A-Z]{2})((\.[A-Z]{2}[A-Z0-9]{2})((\.[A-Z]{2}(([1-9][0-9]{2,3})|([0-9]{2}))){1,3}(_[A-Z]{2}[0-9]{2})?)?)?|(H[DESU]{1}(\.[A-D][0-9]{2}(\.[0-9]{2}){0,3})?))-([A-Z]|[A-Z]{1,2}[0-9]{2})-([A-Z0-9]{3,5})-([VPSFUTDXCL0-9])-([0-9]{4}(?=[._\-\s]|$))([0-9]{2,3})?(\.[A-Za-z0-9]{2,5})?)'
+            #'D': r'(([A-Za-z0-9\-\.\_]+)-([A-Z]|[A-Z]{1,2}[0-9]{2})-([A-Z0-9]{3,5})-([VPSFUTDXCL0-9])-([0-9]{4}(?=[._\-\s]|$))([0-9]{2,3})?(\.[A-Za-z0-9]{2,5})?)'
+            }
+
+SOURCE_CLASSES = {'Diagram': r'FB[A-Z]',
+                  'Drawing': r'5[0-9]{2}',
+                  'List': r'ECE|P[A-Z]{2}'
+                  }   
 
 def file_finder(path):
     '''
@@ -25,7 +34,7 @@ def file_finder(path):
 
 def parser(path,filters=PATTERNS):
     '''
-    Input: path to file or dir, filters dict (tag: regex)
+    Input: path to file or dir, filters dict (tag: regex, ...)
     '''
     references = {
         'tag':          [],
@@ -36,7 +45,9 @@ def parser(path,filters=PATTERNS):
         'source_ext':   []
     }
     
-    for file in file_finder(path):
+    file_list = file_finder(path)
+    for index, file in enumerate(file_list):
+        print('('+ str(index) +'/'+str(len(file_list))+') '+ file + '...')
         source = os.path.basename(file)
         source_ext = get_doc_ext(source)
         source_type = get_doc_type(source)
@@ -53,11 +64,10 @@ def parser(path,filters=PATTERNS):
     
 def find_refs(doc_path,filters):
     '''
-    Input: document path, filters dict (tag: regex)
-    Output: list of Reference objects
+    Input: document path, filters dict {tag: regex, ...}
+    Output: list of tuples (tag, context, type)
     '''
     ref_list = []
-    print('Scannar '+ doc_path + '...')
     full_text = parse_any(doc_path)
     if full_text:
         print('- Antal rader: ' + str(len(full_text)))
@@ -75,7 +85,6 @@ def find_refs(doc_path,filters):
 def get_doc_type(doc_id,pattern=PATTERNS['D']):
     match = re.search(pattern, doc_id)
     if match:
-        print(match.group(4))
         return match.group(4)
     else:
         return None
@@ -84,9 +93,6 @@ def get_doc_ext(doc_id):
     return os.path.splitext(doc_id)[1].lower()
 
 def parse_any(file_path):
-    '''
-    Input: direntry object
-    '''
     ext = get_doc_ext(file_path)
     match ext:
         case '':
@@ -121,6 +127,7 @@ def parse_xls(file_path):
     temp_df = pd.read_excel(path, sheet_name=None)
     for sheet_name, df in temp_df.items():
         output_array += df.astype(str).values.flatten().tolist()
+    return output_array
 
 
 
@@ -130,10 +137,63 @@ def tester():
     testfile = 'C:/Users/ae62922/HCP/Documents/Granskning/2025-04-17 SFA VE07 HD4/Ritning_PDF/AH-V-FBD-8-5765.PDF'
     testfile2 = r'C:\Users\ae62922\HCP\Documents\Granskning\2025-04-17 SFA VE07 HD4\Ritning_PDF\HE.C31.10.07-V-570-1-0706.PDF'
     references = parser(testdir)
-    print('Antal referenser: ' + str(len(references['tag'])))
     table = pd.DataFrame(references)
-    print('Antal rader: ' + str(len(table)))
     return(table)
 
+def df_splitter(df):
+    pass
+
+def excel_writer(df, output_path, sheet_name):
+    '''
+    Input: DataFrame, output path
+    Output: writes DataFrame to Excel file
+    '''
+    if os.path.exists(output_path):
+        with pd.ExcelWriter(output_path, mode='a', engine='openpyxl', if_sheet_exists='replace') as writer:
+            df.to_excel(writer, sheet_name)
+    else: 
+        with pd.ExcelWriter(output_path, engine='xlsxwriter') as writer:
+            df.to_excel(writer, sheet_name)
+            writer.close()
+    print(f"DataFrame written to {output_path}")
+
+def main():
+    inputpath = input("Klistra in sökväg till katalog eller fil: ")
+    if not os.path.exists(inputpath):
+        print("Sökvägen finns inte. Avslutar programmet.")
+        return
+    else:
+        outputpath = os.path.join(os.path.split(inputpath)[0], "references.xlsx")
+        references = parser(inputpath)
+        reftable = pd.DataFrame(references)
+        #print(reftable)
+        ftable = reftable[reftable['type'] == 'F']
+        ftablerest = ftable.copy()
+
+        ftable1 = ftable[ftable['source_type'].str.match(SOURCE_CLASSES['List'],na=False)]
+        ftablerest.drop(ftable1.index, inplace=True)
+        ftable1 = ftable1.groupby(['tag'])['source'].apply(','.join)
+
+        ftable2 = ftable[ftable['source_type'].str.match(SOURCE_CLASSES['Diagram'], na=False)]
+        ftablerest.drop(ftable2.index, inplace=True)
+        ftable2 = ftable2.groupby(['tag'])['source'].apply(','.join)
+
+        ftable3 = ftable[ftable['source_type'].str.match(SOURCE_CLASSES['Drawing'], na=False)]
+        ftablerest.drop(ftable3.index, inplace=True)
+        ftable3 = ftable3.groupby(['tag'])['source'].apply(','.join)
+
+        ftablerest = ftablerest.groupby(['tag'])['source'].apply(','.join)
+
+        comptable = pd.merge(pd.merge(ftable1, ftable2,how='outer', on='tag', suffixes=('_list', '_pid')), pd.merge(ftable3, ftablerest, how='outer', on='tag', suffixes=('_ritn', '_ovr')), how='outer', on='tag')
+        comptable.index.name = 'Beteckning'
+        comptable.columns = ['Listor', 'Scheman', 'Ritningar', 'Övriga källor']
+        print(comptable)
+        excel_writer(reftable, outputpath, 'Referenser')
+        excel_writer(comptable,outputpath, 'Jämförelse')
+        #ptable = reftable[reftable['type'] == 'P']
+        #print(ptable)
+        #dtable = reftable[reftable['type'] == 'D']
+        #print(dtable)
+
 if __name__ == "__main__":
-    print(tester())
+    main()
