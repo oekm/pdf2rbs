@@ -43,7 +43,8 @@ def parser(path,filters=PATTERNS):
         'context':      [],
         'source':       [],
         'source_type':  [],
-        'source_ext':   []
+        'source_ext':   [],
+        'rootdir':      []
     }
     
     file_list = file_finder(path)
@@ -52,7 +53,9 @@ def parser(path,filters=PATTERNS):
         source = os.path.basename(file)
         source_ext = get_doc_ext(source)
         source_type = get_doc_type(source)
-        
+        rootdir = os.path.normpath(os.path.relpath(os.path.dirname(file),path)).split(os.sep)[0]
+        #print(rootdir)
+
         #curr_doc = Document(file)
         for ref in find_refs(file,filters):
             references['tag'].append(ref[0])
@@ -61,6 +64,7 @@ def parser(path,filters=PATTERNS):
             references['source'].append(source)
             references['source_type'].append(source_type)
             references['source_ext'].append(source_ext)
+            references['rootdir'].append(rootdir)
     return references
     
 def find_refs(doc_path,filters):
@@ -158,7 +162,7 @@ def excel_writer(df, output_path, sheet_name):
             writer.close()
     print(f"DataFrame written to {output_path}")
 
-def main():
+def main(folder_mode=False):
     inputpath = input("Klistra in sökväg till katalog eller fil: ")
     if not os.path.exists(inputpath):
         print("Sökvägen finns inte. Avslutar programmet.")
@@ -172,25 +176,22 @@ def main():
         ftablerest = ftable.copy()
         tables = {}
 
-        for index, key in enumerate(SOURCE_CLASSES.keys()):
-            temp_table = ftable[ftable['source_type'].str.match(SOURCE_CLASSES[key], na=False)]
-            ftablerest.drop(temp_table.index, inplace=True)
-            temp_table = temp_table.groupby(['tag'])['source'].apply(','.join)
-            tables[key] = temp_table
+        if folder_mode == True:
+            for dir in os.listdir(inputpath):
+                dirpath = os.path.join(inputpath, dir)
+                if os.path.isdir(dirpath):
+                    temp_table = ftable[ftable['rootdir'] == dir]
+                    ftablerest.drop(temp_table.index, inplace=True)
+                    temp_table = temp_table.groupby(['tag'])['source'].apply(', '.join)
+                    tables[dir] = temp_table
+        else:
+            for index, key in enumerate(SOURCE_CLASSES.keys()):
+                temp_table = ftable[ftable['source_type'].str.match(SOURCE_CLASSES[key], na=False)]
+                ftablerest.drop(temp_table.index, inplace=True)
+                temp_table = temp_table.groupby(['tag'])['source'].apply(', '.join)
+                tables[key] = temp_table
 
-        #table1 = ftable[ftable['source_type'].str.match(SOURCE_CLASSES['List'],na=False)]
-        #ftablerest.drop(ftable1.index, inplace=True)
-        #ftable1 = ftable1.groupby(['tag'])['source'].apply(','.join)
-
-        #ftable2 = ftable[ftable['source_type'].str.match(SOURCE_CLASSES['Diagram'], na=False)]
-        #ftablerest.drop(ftable2.index, inplace=True)
-        #ftable2 = ftable2.groupby(['tag'])['source'].apply(','.join)
-
-        #ftable3 = ftable[ftable['source_type'].str.match(SOURCE_CLASSES['Drawing'], na=False)]
-        #ftablerest.drop(ftable3.index, inplace=True)
-        #ftable3 = ftable3.groupby(['tag'])['source'].apply(','.join)
-
-        ftablerest = ftablerest.groupby(['tag'])['source'].apply(','.join)
+        ftablerest = ftablerest.groupby(['tag'])['source'].apply(', '.join)
         tables['Övriga källor'] = ftablerest
 
         comptable = pd.DataFrame()
@@ -199,17 +200,11 @@ def main():
                 comptable = tables[key]
             else:
                 comptable = pd.merge(comptable, tables[key], how='outer', on='tag', suffixes=('', f'_{key}'))
-        #comptable = pd.merge(pd.merge(ftable1, ftable2,how='outer', on='tag', suffixes=('_list', '_pid')), pd.merge(ftable3, ftablerest, how='outer', on='tag', suffixes=('_ritn', '_ovr')), how='outer', on='tag')
         comptable.index.name = 'Beteckning'
-        #comptable.columns = ['Listor', 'Scheman', 'Ritningar', 'Övriga källor']
         comptable.columns = list(tables.keys())
         print(comptable)
         excel_writer(reftable, outputpath, 'Referenser')
         excel_writer(comptable,outputpath, 'Jämförelse')
-        #ptable = reftable[reftable['type'] == 'P']
-        #print(ptable)
-        #dtable = reftable[reftable['type'] == 'D']
-        #print(dtable)
 
 if __name__ == "__main__":
-    main()
+    main(folder_mode=False)
